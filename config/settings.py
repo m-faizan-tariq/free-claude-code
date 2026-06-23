@@ -11,7 +11,10 @@ from dotenv import dotenv_values
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .constants import HTTP_CONNECT_TIMEOUT_DEFAULT
+from .constants import (
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW_DEFAULT,
+    HTTP_CONNECT_TIMEOUT_DEFAULT,
+)
 from .nim import NimSettings
 from .paths import default_claude_workspace_path, managed_env_path
 from .provider_ids import SUPPORTED_PROVIDER_IDS
@@ -48,6 +51,11 @@ def _configured_env_files(model_config: Mapping[str, Any]) -> tuple[Path, ...]:
     return tuple(Path(item) for item in configured)
 
 
+def _env_file_contains_key(path: Path, key: str) -> bool:
+    """Check whether a dotenv-style file defines the given key."""
+    return _env_file_value(path, key) is not None
+
+
 def _env_file_value(path: Path, key: str) -> str | None:
     """Return a dotenv value when the file explicitly defines the key."""
     if not path.is_file():
@@ -74,11 +82,39 @@ def _env_file_override(model_config: Mapping[str, Any], key: str) -> str | None:
     return configured_value
 
 
+def _removed_env_var_message(model_config: Mapping[str, Any]) -> str | None:
+    """Return a migration error for removed env vars, if present."""
+    removed_keys = ("NIM_ENABLE_THINKING", "ENABLE_THINKING")
+    replacement = (
+        "ENABLE_MODEL_THINKING, ENABLE_OPUS_THINKING, "
+        "ENABLE_SONNET_THINKING, or ENABLE_HAIKU_THINKING"
+    )
+
+    for removed_key in removed_keys:
+        if removed_key in os.environ:
+            return (
+                f"{removed_key} has been removed in this release. "
+                f"Rename it to {replacement}."
+            )
+
+        for env_file in _configured_env_files(model_config):
+            if _env_file_contains_key(env_file, removed_key):
+                return (
+                    f"{removed_key} has been removed in this release. "
+                    f"Rename it to {replacement}. Found in {env_file}."
+                )
+
+    return None
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # ==================== OpenRouter Config ====================
     open_router_api_key: str = Field(default="", validation_alias="OPENROUTER_API_KEY")
+    open_router_api_keys: str = Field(
+        default="", validation_alias="OPENROUTER_API_KEYS"
+    )
 
     # ==================== Mistral La Plateforme ====================
     mistral_api_key: str = Field(default="", validation_alias="MISTRAL_API_KEY")
@@ -107,12 +143,26 @@ class Settings(BaseSettings):
 
     # ==================== Google Gemini (Google AI Studio) ====================
     gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
+    gemini_api_keys: str = Field(
+        default="", validation_alias="GEMINI_API_KEYS"
+    )
+
+    # ==================== Model Fallback Chain ====================
+    model_fallback_chain: str = Field(
+        default="", validation_alias="MODEL_FALLBACK_CHAIN"
+    )
 
     # ==================== Groq (OpenAI-compatible) ====================
     groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
 
     # ==================== Cerebras Inference (OpenAI-compatible) ====================
     cerebras_api_key: str = Field(default="", validation_alias="CEREBRAS_API_KEY")
+
+    # ==================== FreeLLMAPI (OpenAI-compatible) ====================
+    freellmapi_api_key: str = Field(default="", validation_alias="FREELMAPI_API_KEY")
+
+    # ==================== ModelScope Inference (OpenAI-compatible) ====================
+    modelscope_api_key: str = Field(default="", validation_alias="MODELSCOPE_API_KEY")
 
     # ==================== Messaging Platform Selection ====================
     # Valid: "telegram" | "discord" | "none"
@@ -147,6 +197,12 @@ class Settings(BaseSettings):
         validation_alias="OLLAMA_BASE_URL",
     )
 
+    # ==================== ModelScope Inference Config ====================
+    modelscope_base_url: str = Field(
+        default="https://api-inference.modelscope.ai/v1",
+        validation_alias="MODELSCOPE_BASE_URL",
+    )
+
     # ==================== Model ====================
     # All Claude model requests are mapped to this single model (fallback)
     # Format: provider_type/model/name
@@ -174,6 +230,8 @@ class Settings(BaseSettings):
     gemini_proxy: str = Field(default="", validation_alias="GEMINI_PROXY")
     groq_proxy: str = Field(default="", validation_alias="GROQ_PROXY")
     cerebras_proxy: str = Field(default="", validation_alias="CEREBRAS_PROXY")
+    modelscope_proxy: str = Field(default="", validation_alias="MODELSCOPE_PROXY")
+    freellmapi_proxy: str = Field(default="", validation_alias="FREELMAPI_PROXY")
 
     # ==================== Provider Rate Limiting ====================
     provider_rate_limit: int = Field(default=40, validation_alias="PROVIDER_RATE_LIMIT")
@@ -206,6 +264,14 @@ class Settings(BaseSettings):
     http_connect_timeout: float = Field(
         default=HTTP_CONNECT_TIMEOUT_DEFAULT,
         validation_alias="HTTP_CONNECT_TIMEOUT",
+    )
+
+    # ==================== Claude Code CLI Context Window ====================
+    # Context window (auto-compact window) passed to Claude Code via
+    # CLAUDE_CODE_AUTO_COMPACT_WINDOW env var. Default: 1M tokens.
+    claude_code_auto_compact_window: int = Field(
+        default=CLAUDE_CODE_AUTO_COMPACT_WINDOW_DEFAULT,
+        validation_alias="CLAUDE_CODE_AUTO_COMPACT_WINDOW",
     )
 
     # ==================== Fast Prefix Detection ====================
@@ -303,6 +369,14 @@ class Settings(BaseSettings):
         default="", validation_alias="ANTHROPIC_AUTH_TOKEN"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def reject_removed_env_vars(cls, data: Any) -> Any:
+        """Fail fast when removed environment variables are still configured."""
+        if message := _removed_env_var_message(cls.model_config):
+            raise ValueError(message)
+        return data
+
     # Handle empty strings for optional string fields
     @field_validator(
         "telegram_bot_token",
@@ -341,12 +415,6 @@ class Settings(BaseSettings):
         """Return the fixed Claude Code binary name."""
 
         return "claude"
-
-    @property
-    def codex_cli_bin(self) -> str:
-        """Return the fixed Codex CLI binary name."""
-
-        return "codex"
 
     @field_validator("whisper_device")
     @classmethod
@@ -403,6 +471,21 @@ class Settings(BaseSettings):
             )
         return v
 
+    @field_validator("claude_code_auto_compact_window", mode="before")
+    @classmethod
+    def validate_auto_compact_window(cls, v: Any) -> int:
+        if v is None or v == "":
+            return CLAUDE_CODE_AUTO_COMPACT_WINDOW_DEFAULT
+        try:
+            val = int(v)
+        except (TypeError, ValueError) as err:
+            raise ValueError(
+                f"CLAUDE_CODE_AUTO_COMPACT_WINDOW must be an integer. Got {type(v).__name__}."
+            ) from err
+        if val <= 0:
+            raise ValueError("CLAUDE_CODE_AUTO_COMPACT_WINDOW must be > 0")
+        return val
+
     @field_validator("model", "model_opus", "model_sonnet", "model_haiku")
     @classmethod
     def validate_model_format(cls, v: str | None) -> str | None:
@@ -434,6 +517,52 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def validate_gemini_api_keys(self) -> Settings:
+        if not self.gemini_api_keys.strip():
+            return self
+        import json
+        try:
+            keys = json.loads(self.gemini_api_keys)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"GEMINI_API_KEYS must be valid JSON: {exc}") from exc
+        if not isinstance(keys, list):
+            raise ValueError("GEMINI_API_KEYS must be a JSON array")
+        for i, entry in enumerate(keys):
+            if isinstance(entry, dict):
+                if "key" not in entry or not isinstance(entry["key"], str) or not entry["key"].strip():
+                    raise ValueError(
+                        f"GEMINI_API_KEYS[{i}] must have a 'key' field as a non-empty string"
+                    )
+            elif not isinstance(entry, str) or not entry.strip():
+                raise ValueError(
+                    f"GEMINI_API_KEYS[{i}] must be a non-empty string or {{label, key}} object"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def validate_openrouter_api_keys(self) -> Settings:
+        if not self.open_router_api_keys.strip():
+            return self
+        import json
+        try:
+            keys = json.loads(self.open_router_api_keys)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"OPENROUTER_API_KEYS must be valid JSON: {exc}") from exc
+        if not isinstance(keys, list):
+            raise ValueError("OPENROUTER_API_KEYS must be a JSON array")
+        for i, entry in enumerate(keys):
+            if isinstance(entry, dict):
+                if "key" not in entry or not isinstance(entry["key"], str) or not entry["key"].strip():
+                    raise ValueError(
+                        f"OPENROUTER_API_KEYS[{i}] must have a 'key' field as a non-empty string"
+                    )
+            elif not isinstance(entry, str) or not entry.strip():
+                raise ValueError(
+                    f"OPENROUTER_API_KEYS[{i}] must be a non-empty string or {{label, key}} object"
+                )
+        return self
+
+    @model_validator(mode="after")
     def prefer_dotenv_anthropic_auth_token(self) -> Settings:
         """Let explicit .env auth config override stale shell/client tokens."""
         dotenv_value = _env_file_override(self.model_config, "ANTHROPIC_AUTH_TOKEN")
@@ -456,6 +585,21 @@ class Settings(BaseSettings):
     def model_name(self) -> str:
         """Extract the actual model name from the default model string."""
         return Settings.parse_model_name(self.model)
+
+    def resolve_fallback_chain_first_model(self) -> str | None:
+        """Parse MODEL_FALLBACK_CHAIN and return the first entry, or None if empty."""
+        raw = self.model_fallback_chain.strip()
+        if not raw:
+            return None
+        try:
+            import json
+            parsed: list[str] = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(parsed, list) or len(parsed) == 0:
+            return None
+        entry = str(parsed[0]).strip()
+        return entry if entry else None
 
     def resolve_model(self, claude_model_name: str) -> str:
         """Resolve a Claude model name to the configured provider/model string.

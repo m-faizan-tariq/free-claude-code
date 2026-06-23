@@ -9,7 +9,7 @@ from loguru import logger
 from config.nim import NimSettings
 from providers.base import ProviderConfig
 from providers.defaults import NVIDIA_NIM_DEFAULT_BASE
-from providers.transports.openai_chat import OpenAIChatTransport
+from providers.openai_compat import OpenAIChatTransport
 
 from .request import (
     body_without_nim_tool_argument_aliases,
@@ -27,7 +27,7 @@ class NvidiaNimProvider(OpenAIChatTransport):
     def __init__(self, config: ProviderConfig, *, nim_settings: NimSettings):
         super().__init__(
             config,
-            provider_name="NIM",
+            provider_name="nvidia_nim",
             base_url=config.base_url or NVIDIA_NIM_DEFAULT_BASE,
             api_key=config.api_key,
         )

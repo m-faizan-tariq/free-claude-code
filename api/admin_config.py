@@ -24,6 +24,8 @@ FieldType = Literal[
     "tri_boolean",
     "select",
     "textarea",
+    "keyset",
+    "model_chain",
 ]
 SourceType = Literal[
     "default",
@@ -113,6 +115,21 @@ SECTIONS: tuple[ConfigSectionSpec, ...] = (
         "Optional live smoke-test model overrides.",
         advanced=True,
     ),
+    ConfigSectionSpec(
+        "model_fallback",
+        "Model Fallback",
+        "Ordered list of provider/model entries for cross-provider fallback.",
+    ),
+    ConfigSectionSpec(
+        "gemini_advanced",
+        "Gemini Advanced",
+        "Multi-key Gemini management and fallback chain configuration.",
+    ),
+    ConfigSectionSpec(
+        "openrouter_advanced",
+        "OpenRouter Advanced",
+        "Multi-key OpenRouter management and key rotation configuration.",
+    ),
 )
 
 
@@ -133,6 +150,17 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         "secret",
         settings_attr="open_router_api_key",
         secret=True,
+    ),
+    ConfigFieldSpec(
+        "OPENROUTER_API_KEYS",
+        "OpenRouter API Keys",
+        "openrouter_advanced",
+        "keyset",
+        settings_attr="open_router_api_keys",
+        description=(
+            "JSON array of all OpenRouter API keys. Add as many as you need "
+            "via the key manager below."
+        ),
     ),
     ConfigFieldSpec(
         "MISTRAL_API_KEY",
@@ -219,10 +247,31 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         settings_attr="gemini_api_key",
         secret=True,
         description=(
-            "Google AI Studio Gemini API key (Google AI Studio / Gemini API "
-            "[OpenAI-compatible](https://ai.google.dev/gemini-api/docs/openai)); "
-            "free tier has per-model rate limits and data may be used for improvement "
-            "outside the UK/CH/EEA/EU."
+            "Single primary Gemini API key. For multiple keys, use the "
+            "Gemini Advanced section instead."
+        ),
+    ),
+    ConfigFieldSpec(
+        "GEMINI_API_KEYS",
+        "Gemini API Keys",
+        "gemini_advanced",
+        "keyset",
+        settings_attr="gemini_api_keys",
+        description=(
+            "JSON array of all Gemini API keys. Add as many as you need "
+            "via the key manager below."
+        ),
+    ),
+    ConfigFieldSpec(
+        "MODEL_FALLBACK_CHAIN",
+        "Model Fallback Chain",
+        "model_fallback",
+        "model_chain",
+        settings_attr="model_fallback_chain",
+        description=(
+            "Ordered fallback models. The first entry is the primary model. "
+            "When all API keys for the current model are exhausted, the next "
+            "entry is tried. Type to search, or pick from the dropdown."
         ),
     ),
     ConfigFieldSpec(
@@ -404,6 +453,52 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         "providers",
         "secret",
         settings_attr="cerebras_proxy",
+        secret=True,
+        advanced=True,
+    ),
+    ConfigFieldSpec(
+        "FREELMAPI_API_KEY",
+        "FreeLLMAPI API Key",
+        "providers",
+        "secret",
+        settings_attr="freellmapi_api_key",
+        secret=True,
+        description="FreeLLMAPI unified API key from the /keys page; an OpenAI-compatible model router.",
+    ),
+    ConfigFieldSpec(
+        "FREELMAPI_PROXY",
+        "FreeLLMAPI Proxy",
+        "providers",
+        "secret",
+        settings_attr="freellmapi_proxy",
+        secret=True,
+        advanced=True,
+    ),
+    ConfigFieldSpec(
+        "MODELSCOPE_API_KEY",
+        "ModelScope API Key",
+        "providers",
+        "secret",
+        settings_attr="modelscope_api_key",
+        secret=True,
+        description=(
+            "ModelScope Inference API key (create at [modelscope.cn/my/api-keys]("
+            "https://modelscope.cn/my/api-keys)); standard OpenAI-compatible chat completions."
+        ),
+    ),
+    ConfigFieldSpec(
+        "MODELSCOPE_BASE_URL",
+        "ModelScope Base URL",
+        "providers",
+        settings_attr="modelscope_base_url",
+        default="https://api-inference.modelscope.ai/v1",
+    ),
+    ConfigFieldSpec(
+        "MODELSCOPE_PROXY",
+        "ModelScope Proxy",
+        "providers",
+        "secret",
+        settings_attr="modelscope_proxy",
         secret=True,
         advanced=True,
     ),
@@ -894,6 +989,18 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
     ConfigFieldSpec(
         "FCC_SMOKE_MODEL_CEREBRAS",
         "Smoke Cerebras Model",
+        "smoke",
+        advanced=True,
+    ),
+    ConfigFieldSpec(
+        "FCC_SMOKE_MODEL_FREELMAPI",
+        "Smoke FreeLLMAPI Model",
+        "smoke",
+        advanced=True,
+    ),
+    ConfigFieldSpec(
+        "FCC_SMOKE_MODEL_MODELSCOPE",
+        "Smoke ModelScope Model",
         "smoke",
         advanced=True,
     ),

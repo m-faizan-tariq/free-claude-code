@@ -111,3 +111,13 @@ class ServiceUnavailableError(ProviderError):
 
 class ModelListResponseError(ServiceUnavailableError):
     """Raised when a provider model-list response cannot be parsed safely."""
+
+
+class ProviderExhaustedError(ProviderError):
+    """Raised when a provider has exhausted all fallback keys and models.
+
+    Caught by ModelFallbackProvider to advance the model chain.
+    """
+
+    def __init__(self, message: str = "") -> None:
+        super().__init__(message, status_code=503, error_type="overloaded_error")

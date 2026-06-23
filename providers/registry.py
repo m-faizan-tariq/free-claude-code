@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections import defaultdict
 from collections.abc import Callable, Iterable, MutableMapping
 from contextlib import suppress
@@ -38,10 +39,87 @@ def _create_nvidia_nim(config: ProviderConfig, settings: Settings) -> BaseProvid
     return NvidiaNimProvider(config, nim_settings=settings.nim)
 
 
-def _create_open_router(config: ProviderConfig, _settings: Settings) -> BaseProvider:
+def _resolve_openrouter_fallback_chain(
+    settings: Settings,
+) -> tuple[list[tuple[str, str | None]], dict[str, str]]:
+    """Return (fallback_chain, key_labels) for OpenRouter.
+
+    fallback_chain is [(api_key, None), …] for each configured OpenRouter API key.
+    key_labels maps api_key → label for displaying which key is active.
+    Reads OPENROUTER_API_KEYS (JSON array of {label, key} or bare strings).
+    Falls back to OPENROUTER_API_KEY when no keys JSON is set.
+    """
+    api_keys_json = settings.open_router_api_keys.strip()
+    single_key = settings.open_router_api_key.strip()
+
+    if not api_keys_json and single_key:
+        return ([(single_key, None)], {single_key: ""})
+
+    if api_keys_json:
+        try:
+            all_keys: list = json.loads(api_keys_json)
+        except (json.JSONDecodeError, TypeError):
+            all_keys = [single_key] if single_key else []
+    else:
+        all_keys = [single_key] if single_key else []
+
+    if not all_keys:
+        return ([], {})
+
+    chain: list[tuple[str, str | None]] = []
+    labels: dict[str, str] = {}
+    for entry in all_keys:
+        if isinstance(entry, dict):
+            api_key = entry["key"]
+            labels[api_key] = entry.get("label", "")
+        else:
+            api_key = entry
+            labels[api_key] = ""
+        chain.append((api_key, None))
+    return (chain, labels)
+
+
+def _resolve_global_model_fallback_chain(
+    settings: Settings,
+) -> list[tuple[str | None, str]]:
+    """Parse MODEL_FALLBACK_CHAIN into [(provider_id | None, model_name), …].
+
+    Each entry is ``provider_id/model_name`` (cross-provider) or just
+    ``model_name`` (same as current provider). Returns empty list when unset.
+    """
+    raw = settings.model_fallback_chain.strip()
+    if not raw:
+        return []
+    try:
+        parsed: list[str] = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+    result: list[tuple[str | None, str]] = []
+    for entry in parsed:
+        entry = str(entry).strip()
+        if not entry:
+            continue
+        if "/" in entry:
+            parts = entry.split("/", 1)
+            result.append((parts[0], parts[1]))
+        else:
+            result.append((None, entry))
+    return result
+
+
+def _create_open_router(config: ProviderConfig, settings: Settings) -> BaseProvider:
     from providers.open_router import OpenRouterProvider
 
-    return OpenRouterProvider(config)
+    fallback_chain, key_labels = _resolve_openrouter_fallback_chain(settings)
+    model_chain = _resolve_global_model_fallback_chain(settings)
+    return OpenRouterProvider(
+        config,
+        fallback_chain=fallback_chain,
+        key_labels=key_labels,
+        model_fallback_chain=[m for _, m in model_chain] if model_chain else [],
+    )
 
 
 def _create_mistral(config: ProviderConfig, _settings: Settings) -> BaseProvider:
@@ -118,10 +196,55 @@ def _create_fireworks(config: ProviderConfig, _settings: Settings) -> BaseProvid
     return FireworksProvider(config)
 
 
-def _create_gemini(config: ProviderConfig, _settings: Settings) -> BaseProvider:
+def _resolve_gemini_fallback_chain(
+    settings: Settings,
+) -> tuple[list[tuple[str, str | None]], dict[str, str]]:
+    """Return (fallback_chain, key_labels).
+
+    fallback_chain is [(api_key, None), …] for each configured Gemini API key.
+    key_labels maps api_key → label for displaying which key is active.
+    Reads GEMINI_API_KEYS (JSON array of {label, key} or bare strings).
+    Falls back to GEMINI_API_KEY when no keys JSON is set.
+    """
+    api_keys_json = settings.gemini_api_keys.strip()
+    single_key = settings.gemini_api_key.strip()
+
+    if not api_keys_json and single_key:
+        return ([(single_key, None)], {single_key: ""})
+
+    if api_keys_json:
+        try:
+            all_keys: list = json.loads(api_keys_json)
+        except (json.JSONDecodeError, TypeError):
+            all_keys = [single_key] if single_key else []
+    else:
+        all_keys = [single_key] if single_key else []
+
+    if not all_keys:
+        return ([], {})
+
+    chain: list[tuple[str, str | None]] = []
+    labels: dict[str, str] = {}
+    for entry in all_keys:
+        if isinstance(entry, dict):
+            api_key = entry["key"]
+            labels[api_key] = entry.get("label", "")
+        else:
+            api_key = entry
+            labels[api_key] = ""
+        chain.append((api_key, None))
+    return (chain, labels)
+
+
+def _create_gemini(config: ProviderConfig, settings: Settings) -> BaseProvider:
     from providers.gemini import GeminiProvider
 
-    return GeminiProvider(config)
+    fallback_chain, key_labels = _resolve_gemini_fallback_chain(settings)
+    return GeminiProvider(
+        config,
+        fallback_chain=fallback_chain,
+        key_labels=key_labels,
+    )
 
 
 def _create_groq(config: ProviderConfig, _settings: Settings) -> BaseProvider:
@@ -134,6 +257,18 @@ def _create_cerebras(config: ProviderConfig, _settings: Settings) -> BaseProvide
     from providers.cerebras import CerebrasProvider
 
     return CerebrasProvider(config)
+
+
+def _create_modelscope(config: ProviderConfig, _settings: Settings) -> BaseProvider:
+    from providers.modelscope import ModelScopeProvider
+
+    return ModelScopeProvider(config)
+
+
+def _create_freellmapi(config: ProviderConfig, _settings: Settings) -> BaseProvider:
+    from providers.freellmapi import FreeLLMAPIProvider
+
+    return FreeLLMAPIProvider(config)
 
 
 PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
@@ -149,6 +284,8 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "kimi": _create_kimi,
     "cerebras": _create_cerebras,
     "groq": _create_groq,
+    "freellmapi": _create_freellmapi,
+    "modelscope": _create_modelscope,
     "fireworks": _create_fireworks,
     "zai": _create_zai,
     "lmstudio": _create_lmstudio,
@@ -217,7 +354,12 @@ def build_provider_config(
     )
 
 
-def create_provider(provider_id: str, settings: Settings) -> BaseProvider:
+def create_provider(
+    provider_id: str,
+    settings: Settings,
+    *,
+    _inject_model_chain: bool = True,
+) -> BaseProvider:
     descriptor = PROVIDER_DESCRIPTORS.get(provider_id)
     if descriptor is None:
         supported = "', '".join(PROVIDER_DESCRIPTORS)
@@ -229,7 +371,22 @@ def create_provider(provider_id: str, settings: Settings) -> BaseProvider:
     factory = PROVIDER_FACTORIES.get(provider_id)
     if factory is None:
         raise AssertionError(f"Unhandled provider descriptor: {provider_id}")
-    return factory(config, settings)
+    provider = factory(config, settings)
+
+    # Inject global model fallback chain into providers that support it
+    # Only inject for providers whose factory did NOT already configure it
+    if _inject_model_chain:
+        model_chain = _resolve_global_model_fallback_chain(settings)
+        if model_chain and hasattr(provider, "_model_fallback_chain"):
+            if not provider._model_fallback_chain:
+                provider._model_fallback_chain = model_chain
+                provider._cached_sub_providers = {}
+                provider._model_fallback_index = 0
+                provider._sub_provider_factory = lambda pid: create_provider(
+                    pid, settings, _inject_model_chain=False
+                )
+
+    return provider
 
 
 def _format_provider_query_failures(
