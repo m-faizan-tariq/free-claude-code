@@ -6,6 +6,10 @@ HTTP_CONNECT_TIMEOUT_DEFAULT = 10.0
 # Anthropic Messages API default when the client omits max_tokens.
 ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS = 81920
 
+# Default context window (auto-compact window) for Claude Code CLI.
+# Default: 1,000,000 tokens (1M) - matches Nemotron 3 Ultra and other 1M-context models.
+CLAUDE_CODE_AUTO_COMPACT_WINDOW_DEFAULT = 1_000_000
+
 # Max bytes read from a non-200 native messages response when verbose error logging is on.
 NATIVE_MESSAGES_ERROR_BODY_LOG_CAP_BYTES = 4096
 

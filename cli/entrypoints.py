@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import webbrowser
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import uvicorn
@@ -16,6 +19,9 @@ from api.app import GracefulLifespanApp, create_app
 from cli.launchers.common import preflight_proxy
 from cli.process_registry import (
     kill_all_best_effort,
+    kill_pid_tree_best_effort,
+    register_pid,
+    unregister_pid,
 )
 from config.paths import (
     config_dir_path,
@@ -162,3 +168,105 @@ def _migrate_legacy_env_if_missing() -> Path | None:
         return legacy_env
 
     return None
+
+
+def _claude_child_env(
+    settings: Settings, base_env: Mapping[str, str]
+) -> dict[str, str]:
+    """Return a Claude Code environment that targets this proxy."""
+
+    env = {
+        key: value
+        for key, value in base_env.items()
+        if not key.startswith("ANTHROPIC_")
+    }
+    env.pop("ANTHROPIC_API_KEY", None)
+    env["ANTHROPIC_BASE_URL"] = local_proxy_root_url(settings)
+    env["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] = "1"
+    env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(settings.claude_code_auto_compact_window)
+    if token := settings.anthropic_auth_token.strip():
+        env["ANTHROPIC_AUTH_TOKEN"] = token
+        env["ANTHROPIC_API_KEY"] = token
+
+    raw_chain = settings.model_fallback_chain.strip()
+    if raw_chain:
+        try:
+            import json
+            parsed = json.loads(raw_chain)
+            if isinstance(parsed, list) and len(parsed) > 0:
+                first_model = str(parsed[0]).strip()
+                if first_model:
+                    env["MODEL"] = first_model
+        except (json.JSONDecodeError, TypeError, IndexError):
+            pass
+
+    return env
+
+
+def _inject_chain_override_model(args: list[str], settings: Settings) -> None:
+    """Inject ``--model <first_chain_entry>`` so Claude Code's selector shows the real model."""
+    if "--model" in args:
+        return
+
+    first_model = settings.resolve_fallback_chain_first_model()
+    if first_model is None:
+        return
+
+    args[:0] = ["--model", first_model]
+
+
+def launch_claude(argv: Sequence[str] | None = None) -> None:
+    """Launch Claude Code with Free Claude Code proxy environment variables."""
+
+    settings = get_settings()
+    proxy_root_url = local_proxy_root_url(settings)
+    if error := preflight_proxy(proxy_root_url):
+        print(
+            f"Free Claude Code proxy is not reachable at {proxy_root_url}: {error}",
+            file=sys.stderr,
+        )
+        print("Start it in another terminal with: fcc-server", file=sys.stderr)
+        raise SystemExit(1)
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    _inject_chain_override_model(args, settings)
+    claude_command = shutil.which(settings.claude_cli_bin)
+    if claude_command is None:
+        print(
+            f"Could not find Claude Code command: {settings.claude_cli_bin}",
+            file=sys.stderr,
+        )
+        print(
+            "Install Claude Code with: npm install -g @anthropic-ai/claude-code",
+            file=sys.stderr,
+        )
+        raise SystemExit(127)
+
+    command = [claude_command, *args]
+    env = _claude_child_env(settings, os.environ)
+    process: subprocess.Popen[bytes] | None = None
+    try:
+        process = subprocess.Popen(command, env=env)
+        if process.pid:
+            register_pid(process.pid)
+        return_code = process.wait()
+    except FileNotFoundError:
+        print(
+            f"Could not find Claude Code command: {settings.claude_cli_bin}",
+            file=sys.stderr,
+        )
+        print(
+            "Install Claude Code with: npm install -g @anthropic-ai/claude-code",
+            file=sys.stderr,
+        )
+        raise SystemExit(127) from None
+    except KeyboardInterrupt:
+        if process is not None and process.pid:
+            kill_pid_tree_best_effort(process.pid)
+            process.wait()
+        raise
+    finally:
+        if process is not None and process.pid:
+            unregister_pid(process.pid)
+
+    raise SystemExit(return_code)
