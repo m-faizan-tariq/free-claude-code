@@ -58,7 +58,7 @@ def _resolve_openrouter_fallback_chain(
     if api_keys_json:
         try:
             all_keys: list = json.loads(api_keys_json)
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             all_keys = [single_key] if single_key else []
     else:
         all_keys = [single_key] if single_key else []
@@ -92,7 +92,7 @@ def _resolve_global_model_fallback_chain(
         return []
     try:
         parsed: list[str] = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         return []
     if not isinstance(parsed, list):
         return []
@@ -215,7 +215,7 @@ def _resolve_gemini_fallback_chain(
     if api_keys_json:
         try:
             all_keys: list = json.loads(api_keys_json)
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             all_keys = [single_key] if single_key else []
     else:
         all_keys = [single_key] if single_key else []

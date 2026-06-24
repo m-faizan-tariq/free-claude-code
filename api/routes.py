@@ -144,9 +144,7 @@ def _build_models_list_response(
     # Include the first MODEL_FALLBACK_CHAIN entry so Claude Code discovers it
     chain_first = settings.resolve_fallback_chain_first_model()
     if chain_first and chain_first not in seen:
-        models.append(
-            _discovered_model_response(chain_first, display_name=chain_first)
-        )
+        models.append(_discovered_model_response(chain_first, display_name=chain_first))
         seen.add(chain_first)
 
     for model in SUPPORTED_CLAUDE_MODELS:

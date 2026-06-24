@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -127,7 +126,9 @@ class OpenRouterProvider(AnthropicMessagesTransport):
             model_name = models_to_try[model_idx]
 
             try:
-                return await self._try_keys_for_model(model_name, body, req_tag, model_idx)
+                return await self._try_keys_for_model(
+                    model_name, body, req_tag, model_idx
+                )
             except ProviderExhaustedError as e:
                 last_error = e
                 self._model_fallback_index = (model_idx + 1) % n_models
@@ -205,7 +206,9 @@ class OpenRouterProvider(AnthropicMessagesTransport):
                 if label:
                     logger.info(
                         "OpenRouter {} using key: {} ({})",
-                        model_name, _mask_key(api_key), label,
+                        model_name,
+                        _mask_key(api_key),
+                        label,
                     )
                 else:
                     logger.info(
@@ -214,9 +217,11 @@ class OpenRouterProvider(AnthropicMessagesTransport):
             else:
                 logger.info(
                     "OpenRouter {} fallback to key: {} ({}) step {}/{}",
-                    model_name, _mask_key(api_key),
+                    model_name,
+                    _mask_key(api_key),
                     label or "unlabeled",
-                    step_index + 1, n,
+                    step_index + 1,
+                    n,
                 )
             self._per_model_key_indices[model_name] = (chain_index + 1) % n
             return response

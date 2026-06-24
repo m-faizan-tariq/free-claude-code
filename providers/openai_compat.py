@@ -37,15 +37,14 @@ from core.anthropic.stream_recovery import (
 )
 from core.trace import provider_chat_body_snapshot, trace_event
 from providers.base import BaseProvider, ProviderConfig
-from providers.exceptions import ProviderExhaustedError
 from providers.error_mapping import (
     extract_provider_error_detail,
     map_error,
     user_visible_message_for_mapped_provider_error,
 )
+from providers.exceptions import ProviderExhaustedError
 from providers.model_listing import extract_openai_model_ids
 from providers.rate_limit import GlobalRateLimiter
-from providers.rate_limit import retryable_upstream_status
 
 
 def _is_chain_retryable(error: Exception) -> bool:
@@ -244,9 +243,7 @@ class OpenAIChatTransport(BaseProvider):
                 stream = await self._global_rate_limiter.execute_with_retry(
                     self._client.chat.completions.create, **create_body, stream=True
                 )
-                logger.info(
-                    "{} {}: request sent", self._provider_name, model_name
-                )
+                logger.info("{} {}: request sent", self._provider_name, model_name)
                 self._model_fallback_index = model_idx
                 return stream, step_body
             except Exception as error:
@@ -307,7 +304,8 @@ class OpenAIChatTransport(BaseProvider):
         if hasattr(sub, "_create_stream"):
             logger.info(
                 "Model fallback: delegating to {}/{}",
-                provider_id, model_name,
+                provider_id,
+                model_name,
             )
             try:
                 stream, result_body = await sub._create_stream(step_body)
@@ -805,7 +803,7 @@ class OpenAIChatTransport(BaseProvider):
                     stream, body = await self._create_stream(body)
                     stream_opened = True
                     if not message_started:
-                        key_label = getattr(self, '_current_key_label', None)
+                        key_label = getattr(self, "_current_key_label", None)
                         if key_label:
                             sse.model = f"{request.model} ({key_label})"
                         yield sse.message_start()

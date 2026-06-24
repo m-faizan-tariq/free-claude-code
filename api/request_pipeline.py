@@ -39,7 +39,9 @@ _REQUEST_LOG = open("/tmp/fcc-requests.log", "a", 1)
 
 
 def _log_request(provider_id: str, model: str, gw_model: str, req_id: str) -> None:
-    _REQUEST_LOG.write(f"{datetime.now():%Y-%m-%d %H:%M:%S.%f} | [{provider_id}] model={model} gw_model={gw_model} {req_id}\n")
+    _REQUEST_LOG.write(
+        f"{datetime.now():%Y-%m-%d %H:%M:%S.%f} | [{provider_id}] model={model} gw_model={gw_model} {req_id}\n"
+    )
 
 
 def _log_outcome(req_id: str, status: str, detail: str = "") -> None:
@@ -47,6 +49,7 @@ def _log_outcome(req_id: str, status: str, detail: str = "") -> None:
     if detail:
         line += f" detail={detail}"
     _REQUEST_LOG.write(line + "\n")
+
 
 TokenCounter = Callable[[list[Any], str | list[Any] | None, list[Any] | None], int]
 ProviderGetter = Callable[[str], BaseProvider]

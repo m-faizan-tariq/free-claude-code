@@ -182,7 +182,9 @@ def _claude_child_env(
     env.pop("ANTHROPIC_API_KEY", None)
     env["ANTHROPIC_BASE_URL"] = local_proxy_root_url(settings)
     env["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] = "1"
-    env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(settings.claude_code_auto_compact_window)
+    env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(
+        settings.claude_code_auto_compact_window
+    )
     if token := settings.anthropic_auth_token.strip():
         env["ANTHROPIC_AUTH_TOKEN"] = token
         env["ANTHROPIC_API_KEY"] = token
@@ -192,12 +194,13 @@ def _claude_child_env(
     if raw_chain:
         try:
             import json
+
             parsed = json.loads(raw_chain)
             if isinstance(parsed, list) and len(parsed) > 0:
                 first_model = str(parsed[0]).strip()
                 if first_model:
                     env["MODEL"] = first_model
-        except (json.JSONDecodeError, TypeError, IndexError):
+        except json.JSONDecodeError, TypeError, IndexError:
             pass
 
     return env

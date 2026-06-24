@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import Callable
 from copy import deepcopy
@@ -173,7 +172,9 @@ class GeminiProvider(OpenAIChatTransport):
             if step_index > 0:
                 logger.info(
                     "Gemini fallback key: step {}/{} for model {}",
-                    step_index + 1, n, model_name,
+                    step_index + 1,
+                    n,
+                    model_name,
                 )
 
             client = self._client_for_key(api_key)
@@ -191,7 +192,9 @@ class GeminiProvider(OpenAIChatTransport):
                     if label:
                         logger.info(
                             "Gemini {} using key: {} ({})",
-                            model_name, _mask_key(api_key), label,
+                            model_name,
+                            _mask_key(api_key),
+                            label,
                         )
                     else:
                         logger.info(
@@ -200,8 +203,11 @@ class GeminiProvider(OpenAIChatTransport):
                 else:
                     logger.info(
                         "Gemini {} fallback to key: {} ({}) step {}/{}",
-                        model_name, _mask_key(api_key), label or "unlabeled",
-                        step_index + 1, n,
+                        model_name,
+                        _mask_key(api_key),
+                        label or "unlabeled",
+                        step_index + 1,
+                        n,
                     )
                 self._per_model_key_indices[model_name] = (chain_index + 1) % n
                 return stream, step_body
@@ -234,9 +240,7 @@ class GeminiProvider(OpenAIChatTransport):
 
         # Only delegate to OpenAI-compatible sub-providers
         if hasattr(sub, "_create_stream"):
-            logger.info(
-                "Model fallback: delegating to {}/{}", provider_id, model_name
-            )
+            logger.info("Model fallback: delegating to {}/{}", provider_id, model_name)
             try:
                 stream, result_body = await sub._create_stream(step_body)
                 return stream, result_body

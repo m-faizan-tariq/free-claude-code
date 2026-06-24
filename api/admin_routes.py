@@ -77,7 +77,9 @@ def _asset_response(filename: str) -> Response:
     path = STATIC_DIR / filename
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Admin asset not found")
-    return FileResponse(path, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+    return FileResponse(
+        path, headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
+    )
 
 
 @router.get("/admin", include_in_schema=False)

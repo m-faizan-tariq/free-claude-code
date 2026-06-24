@@ -143,9 +143,7 @@ class Settings(BaseSettings):
 
     # ==================== Google Gemini (Google AI Studio) ====================
     gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
-    gemini_api_keys: str = Field(
-        default="", validation_alias="GEMINI_API_KEYS"
-    )
+    gemini_api_keys: str = Field(default="", validation_alias="GEMINI_API_KEYS")
 
     # ==================== Model Fallback Chain ====================
     model_fallback_chain: str = Field(
@@ -521,6 +519,7 @@ class Settings(BaseSettings):
         if not self.gemini_api_keys.strip():
             return self
         import json
+
         try:
             keys = json.loads(self.gemini_api_keys)
         except json.JSONDecodeError as exc:
@@ -529,7 +528,11 @@ class Settings(BaseSettings):
             raise ValueError("GEMINI_API_KEYS must be a JSON array")
         for i, entry in enumerate(keys):
             if isinstance(entry, dict):
-                if "key" not in entry or not isinstance(entry["key"], str) or not entry["key"].strip():
+                if (
+                    "key" not in entry
+                    or not isinstance(entry["key"], str)
+                    or not entry["key"].strip()
+                ):
                     raise ValueError(
                         f"GEMINI_API_KEYS[{i}] must have a 'key' field as a non-empty string"
                     )
@@ -544,6 +547,7 @@ class Settings(BaseSettings):
         if not self.open_router_api_keys.strip():
             return self
         import json
+
         try:
             keys = json.loads(self.open_router_api_keys)
         except json.JSONDecodeError as exc:
@@ -552,7 +556,11 @@ class Settings(BaseSettings):
             raise ValueError("OPENROUTER_API_KEYS must be a JSON array")
         for i, entry in enumerate(keys):
             if isinstance(entry, dict):
-                if "key" not in entry or not isinstance(entry["key"], str) or not entry["key"].strip():
+                if (
+                    "key" not in entry
+                    or not isinstance(entry["key"], str)
+                    or not entry["key"].strip()
+                ):
                     raise ValueError(
                         f"OPENROUTER_API_KEYS[{i}] must have a 'key' field as a non-empty string"
                     )
@@ -593,8 +601,9 @@ class Settings(BaseSettings):
             return None
         try:
             import json
+
             parsed: list[str] = json.loads(raw)
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             return None
         if not isinstance(parsed, list) or len(parsed) == 0:
             return None
